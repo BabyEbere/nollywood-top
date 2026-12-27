@@ -1,0 +1,6 @@
+{
+  "name": "Nollywood.top",
+  "description": "Global Nollywood movie discovery hub, cast archive, and editorial plot guide indexing official YouTube releases across major Nollywood creator channels.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
