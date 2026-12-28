@@ -440,8 +440,6 @@ export function buildRobotsTxt(siteUrlOverride) {
     'User-agent: *',
     'Allow: /',
     'Disallow: /api/',
-    'Disallow: /ops',
-    'Disallow: /control-nwood',
     '',
     `Sitemap: ${siteUrl}/sitemap.xml`,
     '',

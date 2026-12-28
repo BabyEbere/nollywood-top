@@ -62,7 +62,7 @@ test('shouldIndexSearchState enforces noindex on empty, zero-result, or filtered
   assert.equal(shouldIndexSearchState({ query: 'ikoyi', resultCount: 2 }), true);
 });
 
-test('sitemap index, urlset, and robots.txt emit valid escaped output including guides and /control-nwood disallow', () => {
+test('sitemap index, urlset, and robots.txt emit valid escaped output without exposing admin path', () => {
   const indexXml = buildSitemapIndexXml('https://nollywood.top');
   assert.match(indexXml, /\/sitemaps\/channels\.xml/);
   assert.match(indexXml, /\/sitemaps\/movies\.xml/);
@@ -77,7 +77,7 @@ test('sitemap index, urlset, and robots.txt emit valid escaped output including 
 
   const robots = buildRobotsTxt('https://nollywood.top');
   assert.match(robots, /Disallow: \/api\//);
-  assert.match(robots, /Disallow: \/control-nwood/);
+  assert.doesNotMatch(robots, /control-nwood/);
   assert.match(robots, /Sitemap: https:\/\/nollywood\.top\/sitemap\.xml/);
 });
 

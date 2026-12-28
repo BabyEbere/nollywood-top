@@ -4,7 +4,6 @@ export async function onRequest(context: { env: { SITE_URL?: string } }): Promis
     'User-agent: *',
     'Allow: /',
     'Disallow: /api/',
-    'Disallow: /control-nwood',
     '',
     `Sitemap: ${siteUrl}/sitemap.xml`,
     '',

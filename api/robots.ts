@@ -4,7 +4,6 @@ export default function handler(_req: any, res: any) {
     'User-agent: *',
     'Allow: /',
     'Disallow: /api/',
-    'Disallow: /control-nwood',
     '',
     `Sitemap: ${siteUrl}/sitemap.xml`,
     '',
