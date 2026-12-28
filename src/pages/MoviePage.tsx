@@ -44,7 +44,7 @@ export function MoviePage({ slug, adConfig }: MoviePageProps) {
         }
       })
       .catch(() => {
-        if (active) setNotFound(true);
+        // Keep indexable state on transient network errors instead of stamping noindex
       });
 
     return () => {

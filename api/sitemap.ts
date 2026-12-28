@@ -30,7 +30,6 @@ export default async function handler(_req: any, res: any) {
 
   const staticPaths = [
     '/',
-    '/movies',
     '/channels',
     '/cast',
     '/lists',
@@ -48,16 +47,18 @@ export default async function handler(_req: any, res: any) {
   const urls: Array<{ loc: string; lastmod?: string }> = staticPaths.map((p) => ({ loc: `${siteUrl}${p}` }));
 
   for (const ch of channels.filter((c) => c.is_active !== false && c.slug)) {
-    urls.push({ loc: `${siteUrl}/channels/${encodeURIComponent(ch.slug)}`, lastmod: ch.updated_at || undefined });
+    urls.push({ loc: `${siteUrl}/channel/${encodeURIComponent(ch.slug)}`, lastmod: ch.updated_at || undefined });
   }
   for (const p of cast.filter((c) => c.slug)) {
     urls.push({ loc: `${siteUrl}/cast/${encodeURIComponent(p.slug)}`, lastmod: p.updated_at || undefined });
   }
   for (const m of movies.filter((mv) => mv.slug)) {
-    urls.push({ loc: `${siteUrl}/movies/${encodeURIComponent(m.slug)}`, lastmod: m.updated_at || m.release_date || undefined });
-    urls.push({ loc: `${siteUrl}/movies/${encodeURIComponent(m.slug)}/cast`, lastmod: m.updated_at || undefined });
-    urls.push({ loc: `${siteUrl}/movies/${encodeURIComponent(m.slug)}/ending-explained`, lastmod: m.updated_at || undefined });
-    urls.push({ loc: `${siteUrl}/movies/${encodeURIComponent(m.slug)}/watch`, lastmod: m.updated_at || undefined });
+    const encoded = encodeURIComponent(m.slug);
+    urls.push({ loc: `${siteUrl}/movie/${encoded}`, lastmod: m.updated_at || m.release_date || undefined });
+    urls.push({ loc: `${siteUrl}/movie/${encoded}/lessons`, lastmod: m.updated_at || undefined });
+    urls.push({ loc: `${siteUrl}/movie/${encoded}/meaning`, lastmod: m.updated_at || undefined });
+    urls.push({ loc: `${siteUrl}/movie/${encoded}/crew`, lastmod: m.updated_at || undefined });
+    urls.push({ loc: `${siteUrl}/movie/${encoded}/related`, lastmod: m.updated_at || undefined });
   }
 
   const xml = [

@@ -37,7 +37,7 @@ export function PseoGuidePage({ movieSlug, spokeType, actorSlug }: PseoGuidePage
         if (active && payload?.movie) setMovie(payload.movie);
       })
       .catch(() => {
-        if (active) setNotFound(true);
+        // Keep indexable state on transient network errors instead of stamping noindex
       });
     return () => {
       active = false;
