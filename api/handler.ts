@@ -23,6 +23,27 @@ function sha256Hex(input: string): string {
   return crypto.createHash('sha256').update(input).digest('hex');
 }
 
+function hashScryptPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(password || ''), salt, 64).toString('hex');
+  return `scrypt:${salt}:${derived}`;
+}
+
+function verifyScryptPasswordHash(password: string, storedHash: string): boolean {
+  const parts = String(storedHash || '').split(':');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const [, salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+  try {
+    const derived = crypto.scryptSync(String(password || ''), salt, 64);
+    const expected = Buffer.from(expectedHex, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
 function signToken(payload: Record<string, unknown>, secret: string): string {
   const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
   const sig = sha256Hex(`${encoded}.${secret}`);
@@ -290,7 +311,7 @@ export default async function handler(req: any, res: any) {
         if (name.length < 2 || !email.includes('@') || password.length < 6) {
           return res.status(400).json({ error: 'Name, valid email, and password (6+ chars) required.' });
         }
-        const passHash = `sha256:${sha256Hex(`${email}:${password}:${secret}`)}`;
+        const passHash = hashScryptPassword(password);
         const profile = { name, email, createdAt: new Date().toISOString() };
         await baseQuery({
           table: 'admin_settings',
@@ -320,8 +341,18 @@ export default async function handler(req: any, res: any) {
         const hashRow = settings.find((r) => r.setting_key === 'admin_password_hash');
         const profileRow = settings.find((r) => r.setting_key === 'admin_account_profile');
         const profile = profileRow?.setting_value ? JSON.parse(profileRow.setting_value) : null;
-        const candidate = `sha256:${sha256Hex(`${email || profile?.email || ''}:${password}:${secret}`)}`;
-        if (!hashRow?.setting_value || hashRow.setting_value !== candidate) {
+        const storedHash = String(hashRow?.setting_value || '');
+        if (!storedHash) {
+          return res.status(401).json({ error: 'Incorrect admin credentials.' });
+        }
+        if (profile?.email && email && email !== String(profile.email).trim().toLowerCase()) {
+          return res.status(401).json({ error: 'Incorrect admin credentials.' });
+        }
+        const matchesScrypt = storedHash.startsWith('scrypt:') && verifyScryptPasswordHash(password, storedHash);
+        const matchesSha256 =
+          storedHash.startsWith('sha256:') &&
+          storedHash === `sha256:${sha256Hex(`${email || profile?.email || ''}:${password}:${secret}`)}`;
+        if (!matchesScrypt && !matchesSha256) {
           return res.status(401).json({ error: 'Incorrect admin credentials.' });
         }
         const token = signToken({ role: 'control_nwood_admin', ...profile, exp: Date.now() + 12 * 3600 * 1000 }, secret);
