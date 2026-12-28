@@ -9,7 +9,7 @@
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #FBF9F5;
+    background-color: #eef1ed;
     color: #181615;
     scroll-behavior: smooth;
   }
@@ -22,4 +22,337 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Glassy Dashboard v2-inspired atmospheric canvas & frosted surfaces */
+.glass-canvas {
+  position: relative;
+  min-height: 100vh;
+  background-color: #e9ece6;
+}
+
+.glass-canvas::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(900px 540px at 12% 0%, rgba(20, 83, 45, 0.22), transparent 62%),
+    radial-gradient(760px 520px at 90% 10%, rgba(180, 83, 9, 0.18), transparent 64%),
+    linear-gradient(180deg, rgba(246, 245, 240, 0.42) 0%, rgba(235, 238, 232, 0.52) 100%),
+    url('/src/assets/images/hero_lagos_cinema_still_1798362503489.jpg');
+  background-size: cover;
+  background-position: center;
+  filter: blur(18px) saturate(1.3);
+  transform: scale(1.06);
+}
+
+.glass-panel {
+  background: rgba(255, 254, 251, 0.58);
+  backdrop-filter: blur(24px) saturate(170%);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow:
+    0 24px 56px -20px rgba(20, 20, 20, 0.18),
+    0 4px 14px -4px rgba(20, 20, 20, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.glass-card {
+  background: rgba(255, 255, 255, 0.54);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.74);
+  box-shadow:
+    0 10px 28px -14px rgba(20, 20, 20, 0.15),
+    0 2px 6px -2px rgba(20, 20, 20, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 240ms ease,
+    border-color 240ms ease;
+}
+
+.glass-card:hover {
+  transform: translateY(-2px);
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(255, 255, 255, 0.95);
+  box-shadow:
+    0 20px 40px -18px rgba(20, 20, 20, 0.22),
+    0 6px 14px -6px rgba(20, 83, 45, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.glass-pill {
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(12px) saturate(145%);
+  -webkit-backdrop-filter: blur(12px) saturate(145%);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow: 0 2px 8px -2px rgba(20, 20, 20, 0.09);
+}
+
+.glass-nav {
+  background: rgba(255, 254, 251, 0.64);
+  backdrop-filter: blur(24px) saturate(175%);
+  -webkit-backdrop-filter: blur(24px) saturate(175%);
+  border: 1px solid rgba(255, 255, 255, 0.84);
+  box-shadow:
+    0 14px 36px -16px rgba(20, 20, 20, 0.18),
+    0 2px 8px -2px rgba(20, 20, 20, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+/* Liquid Glass Footer surfaces & specular rim highlights */
+.liquid-footer {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 253, 249, 0.66) 0%,
+    rgba(236, 238, 232, 0.52) 55%,
+    rgba(255, 252, 246, 0.62) 100%
+  );
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.84);
+  box-shadow:
+    0 32px 72px -24px rgba(20, 20, 20, 0.22),
+    0 8px 20px -6px rgba(20, 20, 20, 0.08),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.liquid-footer-dark {
+  background: linear-gradient(
+    145deg,
+    rgba(20, 22, 20, 0.82) 0%,
+    rgba(14, 24, 18, 0.86) 55%,
+    rgba(22, 20, 18, 0.84) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 32px 72px -24px rgba(0, 0, 0, 0.58),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.liquid-sheet {
+  background: rgba(255, 255, 255, 0.48);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow:
+    0 12px 30px -16px rgba(20, 20, 20, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), background-color 240ms ease;
+}
+
+.liquid-sheet:hover {
+  transform: translateY(-2px);
+  background: rgba(255, 255, 255, 0.64);
+}
+
+.liquid-footer-dark .liquid-sheet {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 14px 32px -18px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.liquid-footer-dark .liquid-sheet:hover {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.liquid-wordmark {
+  background: linear-gradient(
+    180deg,
+    rgba(24, 22, 21, 0.18) 0%,
+    rgba(24, 22, 21, 0.05) 75%,
+    rgba(255, 255, 255, 0.28) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 1px rgba(255, 255, 255, 0.62);
+  filter: drop-shadow(0 6px 18px rgba(20, 20, 20, 0.08));
+}
+
+.liquid-footer-dark .liquid-wordmark {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(255, 255, 255, 0.05) 82%,
+    rgba(255, 255, 255, 0.16) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 1px rgba(255, 255, 255, 0.22);
+}
+
+@keyframes liquid-ripple {
+  0% {
+    transform: translate(-50%, -50%) scale(0.15);
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(3.6);
+    opacity: 0;
+  }
+}
+
+.animate-liquid-ripple {
+  animation: liquid-ripple 900ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Admin Dashboard v40 (Keystone-inspired) isolated dark glass shell */
+.admin-v40-shell {
+  min-height: 100vh;
+  color: #f4eff4;
+  background:
+    radial-gradient(920px 520px at 14% 6%, rgba(232, 152, 200, 0.14), transparent 60%),
+    radial-gradient(760px 480px at 88% 12%, rgba(240, 180, 0, 0.09), transparent 62%),
+    radial-gradient(840px 600px at 52% 90%, rgba(124, 58, 98, 0.12), transparent 65%),
+    linear-gradient(180deg, #110b10 0%, #160f15 55%, #0e090d 100%);
+}
+
+.admin-v40-shell[data-accent="emerald"] {
+  background:
+    radial-gradient(920px 520px at 14% 6%, rgba(52, 211, 153, 0.14), transparent 60%),
+    radial-gradient(760px 480px at 88% 12%, rgba(240, 180, 0, 0.09), transparent 62%),
+    linear-gradient(180deg, #0b110e 0%, #0f1713 55%, #090d0b 100%);
+}
+
+.admin-v40-shell[data-accent="burgundy"] {
+  background:
+    radial-gradient(920px 520px at 14% 6%, rgba(225, 95, 128, 0.16), transparent 60%),
+    radial-gradient(760px 480px at 88% 12%, rgba(240, 180, 0, 0.09), transparent 62%),
+    linear-gradient(180deg, #140a0e 0%, #1b0d13 55%, #0f070a 100%);
+}
+
+.admin-v40-shell[data-accent="crimson"] {
+  background:
+    radial-gradient(920px 520px at 14% 6%, rgba(248, 113, 113, 0.16), transparent 60%),
+    radial-gradient(760px 480px at 88% 12%, rgba(245, 158, 11, 0.1), transparent 62%),
+    linear-gradient(180deg, #14090a 0%, #1a0c0e 55%, #0e0607 100%);
+}
+
+.admin-v40-shell[data-accent="sunset"] {
+  background:
+    radial-gradient(920px 520px at 14% 6%, rgba(251, 146, 60, 0.16), transparent 60%),
+    radial-gradient(760px 480px at 88% 12%, rgba(236, 72, 153, 0.11), transparent 62%),
+    linear-gradient(180deg, #140d09 0%, #1a110c 55%, #0f0a07 100%);
+}
+
+.admin-v40-stars {
+  background-image:
+    radial-gradient(1px 1px at 18% 22%, rgba(255, 255, 255, 0.35), transparent),
+    radial-gradient(1px 1px at 42% 68%, rgba(255, 255, 255, 0.25), transparent),
+    radial-gradient(1.5px 1.5px at 76% 31%, rgba(255, 255, 255, 0.32), transparent),
+    radial-gradient(1px 1px at 88% 74%, rgba(255, 255, 255, 0.22), transparent),
+    radial-gradient(1px 1px at 62% 14%, rgba(255, 255, 255, 0.28), transparent);
+  background-size: 420px 420px;
+}
+
+@keyframes admin-aurora-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.7;
+  }
+  50% {
+    transform: translate3d(2%, -2%, 0) scale(1.06);
+    opacity: 0.95;
+  }
+}
+
+.admin-v40-aurora {
+  animation: admin-aurora-drift 14s ease-in-out infinite;
+}
+
+.admin-v40-card {
+  background: rgba(255, 255, 255, 0.045);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    0 24px 56px -22px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.admin-v40-subcard {
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.admin-v40-input {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  color: #f4eff4;
+}
+
+.admin-v40-input::placeholder {
+  color: rgba(244, 239, 244, 0.42);
+}
+
+.admin-v40-input option {
+  background: #1a1219;
+  color: #f4eff4;
+}
+
+/* Harmonize nested editor inputs & subcards inside Admin Dashboard v40 */
+.admin-v40-workspace .bg-white,
+.admin-v40-workspace .bg-\[\#FBF9F5\],
+.admin-v40-workspace .bg-\[\#F2EFE9\]\/55,
+.admin-v40-workspace .bg-\[\#F2EFE9\]\/50,
+.admin-v40-workspace .bg-\[\#F2EFE9\]\/40 {
+  background-color: rgba(255, 255, 255, 0.045) !important;
+  backdrop-filter: blur(18px);
+}
+
+.admin-v40-workspace input,
+.admin-v40-workspace textarea,
+.admin-v40-workspace select {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #f4eff4 !important;
+}
+
+.admin-v40-workspace input::placeholder,
+.admin-v40-workspace textarea::placeholder {
+  color: rgba(244, 239, 244, 0.42) !important;
+}
+
+.admin-v40-workspace select option {
+  background-color: #181017;
+  color: #f4eff4;
+}
+
+.admin-v40-workspace .border-\[\#E6E1D8\],
+.admin-v40-workspace .divide-\[\#E6E1D8\] > :not(:last-child) {
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+.admin-v40-workspace .text-\[\#181615\] {
+  color: #f4eff4 !important;
+}
+
+.admin-v40-workspace .text-\[\#5C564F\],
+.admin-v40-workspace .text-\[\#3F3A35\],
+.admin-v40-workspace .text-\[\#8A8279\] {
+  color: rgba(244, 239, 244, 0.65) !important;
+}
+
+.admin-v40-workspace .text-\[\#14532D\] {
+  color: #6ee7b7 !important;
+}
+
+.admin-v40-workspace .text-\[\#854D0E\] {
+  color: #f0b400 !important;
+}
+
+.admin-v40-workspace .text-\[\#9A3412\] {
+  color: #fca5a5 !important;
 }

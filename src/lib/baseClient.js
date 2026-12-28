@@ -1351,7 +1351,67 @@ export async function deleteAdminSetting(settingKey, customFetch) {
   return { deleted: true };
 }
 
+const fallbackContactMessages = [];
+
+export async function saveContactMessage({ name, email, topic, message }, customFetch) {
+  const entry = {
+    id: `contact_msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    name: String(name || '').trim(),
+    email: String(email || '').trim(),
+    topic: String(topic || 'General Feedback').trim(),
+    message: String(message || '').trim(),
+    createdAt: new Date().toISOString(),
+  };
+  fallbackContactMessages.unshift(entry);
+  if (isBaseConfigured()) {
+    await saveAdminSetting(entry.id, JSON.stringify(entry), customFetch).catch(() => {});
+  }
+  return entry;
+}
+
+export async function getContactMessages(customFetch) {
+  if (!isBaseConfigured()) {
+    return [...fallbackContactMessages];
+  }
+  try {
+    const rows = await fetchTableSnapshot('admin_settings', customFetch, { limit: 200 });
+    const fromBase = rows
+      .filter((r) => String(r.setting_key || '').startsWith('contact_msg_') && r.setting_value)
+      .map((r) => {
+        try {
+          return JSON.parse(r.setting_value);
+        } catch {
+          return null;
+        }
+      })
+      .filter(Boolean);
+    const merged = new Map();
+    [...fallbackContactMessages, ...fromBase].forEach((m) => {
+      if (m?.id) merged.set(m.id, m);
+    });
+    return Array.from(merged.values()).sort(
+      (a, b) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || '')
+    );
+  } catch {
+    return [...fallbackContactMessages];
+  }
+}
+
 export async function getSitemapEntities(type, customFetch) {
+  if (type === 'pages') {
+    const now = '2026-12-28T00:00:00Z';
+    return [
+      { path: '', updated_at: now },
+      { path: 'channels', updated_at: now },
+      { path: 'cast', updated_at: now },
+      { path: 'lists', updated_at: now },
+      { path: 'about', updated_at: now },
+      { path: 'contact', updated_at: now },
+      { path: 'privacy', updated_at: now },
+      { path: 'terms', updated_at: now },
+    ];
+  }
+
   if (type === 'lists') {
     return CURATED_LISTS.map((l) => ({ slug: l.slug, updated_at: '2026-12-26T00:00:00Z' }));
   }
@@ -1364,6 +1424,7 @@ export async function getSitemapEntities(type, customFetch) {
       urls.push({ path: `movie/${m.slug}/lessons`, updated_at: lastmod });
       urls.push({ path: `movie/${m.slug}/meaning`, updated_at: lastmod });
       urls.push({ path: `movie/${m.slug}/related`, updated_at: lastmod });
+      urls.push({ path: `movie/${m.slug}/crew`, updated_at: lastmod });
       for (const actor of (m.cast || []).slice(0, 4)) {
         urls.push({ path: `movie/${m.slug}/cast/${actor.slug}`, updated_at: lastmod });
       }

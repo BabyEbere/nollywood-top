@@ -145,6 +145,13 @@ test('auditMovieSeo evaluates 1,000+ word SEO readiness across all pSEO modules'
             connection: 'Shares themes of marital honesty.',
           },
         ],
+        crew: {
+          director: 'Omoni Oboli',
+          story_writer: 'Ruth Kadiri',
+          script_writer: 'Ruth Kadiri',
+          producer: 'Bimbo Ademoye',
+          crew_notes: '',
+        },
       },
     }),
   };
@@ -152,6 +159,7 @@ test('auditMovieSeo evaluates 1,000+ word SEO readiness across all pSEO modules'
   const audit = auditMovieSeo(movie);
   assert.equal(audit.totalWords >= 1000, true);
   assert.equal(audit.checks.wordCountTargetMet, true);
+  assert.equal(audit.checks.hasCrewCredits, true);
   assert.equal(audit.score, 100);
 });
 

@@ -2,6 +2,9 @@
 // Uses low-quota channels.list + playlistItems.list + videos.list calls, upserts movies keyed on
 // youtube_video_id without overwriting manually edited synopses, and logs runs to sync_runs.
 
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   getActiveChannels,
   getAllMovies,
@@ -11,7 +14,76 @@ import {
   upsertMoviePreserveEditorial,
 } from './baseClient.js';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const THUMBS_UPLOAD_DIR = path.resolve(__dirname, '..', '..', 'public', 'uploads', 'thumbs');
+
+export async function downloadThumbnailLocally(videoId, remoteUrl) {
+  const cleanId = String(videoId || '').trim();
+  if (!/^[a-zA-Z0-9_-]{11}$/.test(cleanId) || !remoteUrl) return remoteUrl || '';
+  try {
+    const filename = `${cleanId}.jpg`;
+    const targetPath = path.resolve(THUMBS_UPLOAD_DIR, filename);
+    if (!targetPath.startsWith(THUMBS_UPLOAD_DIR + path.sep)) return remoteUrl;
+    if (fs.existsSync(targetPath)) return `/uploads/thumbs/${filename}`;
+
+    const res = await fetch(remoteUrl, { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) return remoteUrl;
+    const arrayBuf = await res.arrayBuffer();
+    const buf = Buffer.from(arrayBuf);
+    if (buf.length < 512 || buf.length > 4 * 1024 * 1024) return remoteUrl;
+
+    fs.mkdirSync(THUMBS_UPLOAD_DIR, { recursive: true });
+    fs.writeFileSync(targetPath, buf);
+    return `/uploads/thumbs/${filename}`;
+  } catch {
+    return remoteUrl;
+  }
+}
+
 const YT_API_BASE = 'https://www.googleapis.com/youtube/v3';
+export const DEFAULT_SYNC_SINCE = '2026-11-01T00:00:00Z';
+export const DEFAULT_MIN_DURATION_SECONDS = 1800; // 30 minutes: excludes Shorts, trailers, and short clips
+
+const SHORT_CLIP_TITLE_PATTERN =
+  /(?:^|\s)#shorts?\b|\b(?:short\s*clip|official\s*trailer|teaser|sneak\s*peek|behind\s*the\s*scenes)\b/i;
+
+export function getSyncSinceIso(override) {
+  const raw = String(override || process.env.YOUTUBE_SYNC_SINCE || DEFAULT_SYNC_SINCE).trim();
+  const parsed = Date.parse(raw);
+  return Number.isNaN(parsed) ? DEFAULT_SYNC_SINCE : new Date(parsed).toISOString();
+}
+
+export function getMinDurationSeconds(override) {
+  const num = Number(override ?? process.env.YOUTUBE_MIN_DURATION_SECONDS ?? DEFAULT_MIN_DURATION_SECONDS);
+  return Number.isFinite(num) && num >= 60 ? num : DEFAULT_MIN_DURATION_SECONDS;
+}
+
+export function isEligibleFeatureVideo(video, { sinceIso = DEFAULT_SYNC_SINCE, minDurationSeconds = DEFAULT_MIN_DURATION_SECONDS } = {}) {
+  const broadcast = video?.snippet?.liveBroadcastContent;
+  if (broadcast === 'upcoming' || broadcast === 'live') {
+    return { eligible: false, reason: 'not_vod' };
+  }
+
+  const publishedAt = video?.snippet?.publishedAt || '';
+  const publishedMs = Date.parse(publishedAt);
+  const cutoffMs = Date.parse(sinceIso);
+  if (Number.isNaN(publishedMs) || (!Number.isNaN(cutoffMs) && publishedMs < cutoffMs)) {
+    return { eligible: false, reason: 'before_cutoff' };
+  }
+
+  const durationSeconds = parseIsoDuration(video?.contentDetails?.duration);
+  if (durationSeconds < minDurationSeconds) {
+    return { eligible: false, reason: 'short_duration' };
+  }
+
+  const title = decodeHtmlEntities(video?.snippet?.title || '');
+  if (SHORT_CLIP_TITLE_PATTERN.test(title)) {
+    return { eligible: false, reason: 'clip_or_promo' };
+  }
+
+  return { eligible: true, durationSeconds, publishedAt };
+}
 
 export function slugify(input) {
   return String(input || '')
@@ -198,7 +270,16 @@ export function hasYoutubeApiKey() {
   return Boolean(key && !key.startsWith('<'));
 }
 
-export async function runYoutubeSync({ dryRun = false, maxPerChannel = 12, source = 'cli' } = {}) {
+export async function runYoutubeSync({
+  dryRun = false,
+  maxPerChannel = 50,
+  since,
+  minDurationSeconds,
+  source = 'cli',
+} = {}) {
+  const sinceIso = getSyncSinceIso(since);
+  const minDuration = getMinDurationSeconds(minDurationSeconds);
+  const cutoffMs = Date.parse(sinceIso);
   const channels = await getActiveChannels();
   const summary = [];
   let importedCount = 0;
@@ -256,35 +337,93 @@ export async function runYoutubeSync({ dryRun = false, maxPerChannel = 12, sourc
       const uploadsPlaylistId = ytChannel.contentDetails?.relatedPlaylists?.uploads;
       if (!uploadsPlaylistId) continue;
 
-      const playlistData = await fetchYoutubeJson('playlistItems', {
-        part: 'contentDetails',
-        playlistId: uploadsPlaylistId,
-        maxResults: maxPerChannel,
-      });
+      const candidateIds = [];
+      let pageToken = '';
+      let reachedCutoff = false;
+      let pagesFetched = 0;
+      const maxPages = 4;
 
-      const videoIds = (playlistData.items || [])
-        .map((item) => item.contentDetails?.videoId)
-        .filter(Boolean);
+      while (!reachedCutoff && pagesFetched < maxPages && candidateIds.length < maxPerChannel) {
+        const playlistData = await fetchYoutubeJson('playlistItems', {
+          part: 'contentDetails,snippet',
+          playlistId: uploadsPlaylistId,
+          maxResults: 50,
+          pageToken,
+        });
+        pagesFetched += 1;
 
-      if (videoIds.length === 0) continue;
+        const items = playlistData.items || [];
+        if (items.length === 0) break;
 
-      const videosData = await fetchYoutubeJson('videos', {
-        part: 'snippet,contentDetails,statistics',
-        id: videoIds.join(','),
-      });
+        for (const item of items) {
+          const videoId = item.contentDetails?.videoId;
+          if (!videoId) continue;
+          const itemPublished = item.contentDetails?.videoPublishedAt || item.snippet?.publishedAt;
+          const itemMs = itemPublished ? Date.parse(itemPublished) : NaN;
+          if (!Number.isNaN(itemMs) && !Number.isNaN(cutoffMs) && itemMs < cutoffMs) {
+            reachedCutoff = true;
+            break;
+          }
+          candidateIds.push(videoId);
+          if (candidateIds.length >= maxPerChannel) break;
+        }
+
+        pageToken = playlistData.nextPageToken || '';
+        if (!pageToken) break;
+      }
+
+      if (candidateIds.length === 0) {
+        summary.push({
+          channel: channel.slug,
+          channel_name: channel.name,
+          handle: ytChannel.snippet?.customUrl || channel.handle,
+          status: dryRun ? 'dry_run_ready' : 'synced',
+          matched_features: 0,
+          skipped_short_clips: 0,
+          skipped_before_cutoff: reachedCutoff ? 1 : 0,
+        });
+        continue;
+      }
+
+      const videos = [];
+      for (let i = 0; i < candidateIds.length; i += 50) {
+        const chunk = candidateIds.slice(i, i + 50);
+        const videosData = await fetchYoutubeJson('videos', {
+          part: 'snippet,contentDetails,statistics',
+          id: chunk.join(','),
+        });
+        videos.push(...(videosData.items || []));
+      }
 
       let channelAdded = 0;
-      for (const video of videosData.items || []) {
-        const durationSeconds = parseIsoDuration(video.contentDetails?.duration);
-        if (durationSeconds < 1200) continue; // Skip Shorts and short trailers under 20 min
+      let skippedShortClips = 0;
+      let skippedBeforeCutoff = 0;
 
+      for (const video of videos) {
+        const check = isEligibleFeatureVideo(video, {
+          sinceIso,
+          minDurationSeconds: minDuration,
+        });
+        if (!check.eligible) {
+          if (check.reason === 'before_cutoff') skippedBeforeCutoff += 1;
+          else skippedShortClips += 1;
+          continue;
+        }
+
+        const durationSeconds = check.durationSeconds;
         const rawTitle = decodeHtmlEntities(video.snippet?.title || 'Untitled Nollywood Feature').trim();
         const title = rawTitle || 'Untitled Nollywood Feature';
-        const publishedAt = video.snippet?.publishedAt || null;
+        const publishedAt = check.publishedAt || null;
         const releaseDate = publishedAt ? publishedAt.slice(0, 10) : null;
         const partInfo = extractPartInfo(title);
         const draftCast = extractDraftCast(title);
         const castNamesText = draftCast.map((c) => c.name).join(', ');
+
+        const remoteThumb =
+          video.snippet?.thumbnails?.maxres?.url ||
+          video.snippet?.thumbnails?.high?.url ||
+          `https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`;
+        const localThumb = dryRun ? remoteThumb : await downloadThumbnailLocally(video.id, remoteThumb);
 
         const movieRecord = {
           youtube_video_id: video.id,
@@ -293,10 +432,7 @@ export async function runYoutubeSync({ dryRun = false, maxPerChannel = 12, sourc
           title,
           release_date: releaseDate,
           duration_seconds: durationSeconds,
-          thumbnail_url:
-            video.snippet?.thumbnails?.maxres?.url ||
-            video.snippet?.thumbnails?.high?.url ||
-            `https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`,
+          thumbnail_url: localThumb,
           synopsis: buildCleanSynopsis(video.snippet?.description || '', title, channel.name, castNamesText),
           ending_explained: `Thematic and ending notes for ${title} are queued for editorial completion while the official YouTube release remains accessible above.`,
           part_info: partInfo,
@@ -320,6 +456,8 @@ export async function runYoutubeSync({ dryRun = false, maxPerChannel = 12, sourc
         handle: ytChannel.snippet?.customUrl || channel.handle,
         status: dryRun ? 'dry_run_ready' : 'synced',
         matched_features: channelAdded,
+        skipped_short_clips: skippedShortClips,
+        skipped_before_cutoff: skippedBeforeCutoff,
       });
     }
 

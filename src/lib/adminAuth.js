@@ -6,10 +6,52 @@
 import crypto from 'node:crypto';
 
 const SESSION_SECRET =
-  (process.env.SESSION_SECRET || '').trim() || crypto.randomBytes(32).toString('hex');
+  (process.env.SESSION_SECRET || '').trim() ||
+  crypto
+    .createHmac('sha256', 'nollywood-top-control-session-v1')
+    .update(
+      `${process.env.BASE_API_KEY || ''}|${process.env.YOUTUBE_API_KEY || ''}|${process.env.GEMINI_API_KEY || ''}|${process.cwd()}`
+    )
+    .digest('hex');
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
 let inMemoryAdminHash = '';
+let inMemoryAdminAccount = null;
+
+export function normalizeAdminEmail(email) {
+  return String(email || '').trim().toLowerCase();
+}
+
+export function isValidAdminEmail(email) {
+  const clean = normalizeAdminEmail(email);
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean) && clean.length <= 160;
+}
+
+export function parseAdminAccountSetting(raw) {
+  if (!raw) return null;
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const name = String(parsed.name || '').trim();
+    const email = normalizeAdminEmail(parsed.email || '');
+    if (!email) return null;
+    return {
+      name: name || 'Editorial Admin',
+      email,
+      createdAt: String(parsed.createdAt || ''),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function setInMemoryAdminAccount(account) {
+  inMemoryAdminAccount = account ? parseAdminAccountSetting(account) : null;
+}
+
+export function getInMemoryAdminAccount() {
+  return inMemoryAdminAccount;
+}
 
 export function hashAdminPassword(password) {
   const clean = String(password || '');
@@ -58,9 +100,14 @@ export function verifyPlainPasscode(provided, expected) {
   return crypto.timingSafeEqual(a, b);
 }
 
-export function issueAdminSessionToken() {
+/**
+ * @param {{ name?: string; email?: string } | null} [account]
+ */
+export function issueAdminSessionToken(account = null) {
   const payload = {
     role: 'control_nwood_admin',
+    name: account?.name || 'Editorial Admin',
+    email: account?.email || '',
     iat: Date.now(),
     exp: Date.now() + SESSION_TTL_MS,
     nonce: crypto.randomBytes(12).toString('hex'),

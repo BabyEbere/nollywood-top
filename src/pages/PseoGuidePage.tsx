@@ -8,7 +8,7 @@ import { Link } from '../components/RouterContext';
 import { buildPseoSpokeJsonLd, formatRuntime, formatViews, parsePseoData } from '../lib/seo.js';
 import type { Movie, MoviePseoData } from '../types';
 
-export type PseoSpokeType = 'lessons' | 'meaning' | 'cast-role' | 'related';
+export type PseoSpokeType = 'lessons' | 'meaning' | 'cast-role' | 'related' | 'crew';
 
 interface PseoGuidePageProps {
   movieSlug: string;
@@ -97,9 +97,11 @@ export function PseoGuidePage({ movieSlug, spokeType, actorSlug }: PseoGuidePage
       ? `/movie/${movie.slug}/lessons`
       : spokeType === 'meaning'
         ? `/movie/${movie.slug}/meaning`
-        : spokeType === 'cast-role' && matchedActor
-          ? `/movie/${movie.slug}/cast/${matchedActor.slug}`
-          : `/movie/${movie.slug}/related`;
+        : spokeType === 'crew'
+          ? `/movie/${movie.slug}/crew`
+          : spokeType === 'cast-role' && matchedActor
+            ? `/movie/${movie.slug}/cast/${matchedActor.slug}`
+            : `/movie/${movie.slug}/related`;
 
   const primaryTerm = pseo.term_meanings[0]?.term;
   const pageHeading =
@@ -109,18 +111,31 @@ export function PseoGuidePage({ movieSlug, spokeType, actorSlug }: PseoGuidePage
         ? primaryTerm
           ? `What ${primaryTerm} & Character Names Mean in ${movie.title}`
           : `Character Names & Cultural Word Meanings in ${movie.title}`
-        : spokeType === 'cast-role' && matchedActor
-          ? `What ${matchedActor.name} Portrayed (${matchedPortrayal?.character_name || matchedActor.character_name}) in ${movie.title}`
-          : `Other Movie Stories Related to ${movie.title}`;
+        : spokeType === 'crew'
+          ? `${movie.title} Director, Writers, Producer & Crew`
+          : spokeType === 'cast-role' && matchedActor
+            ? `What ${matchedActor.name} Portrayed (${matchedPortrayal?.character_name || matchedActor.character_name}) in ${movie.title}`
+            : `Other Movie Stories Related to ${movie.title}`;
 
+  const crew = pseo.crew;
   const metaDescription =
     spokeType === 'lessons'
       ? (pseo.lessons_intro || movie.synopsis).slice(0, 158)
       : spokeType === 'meaning'
         ? `Discover what character names, title phrases, and Nigerian cultural words mean in ${movie.title} on ${movie.channel_name}.`
-        : spokeType === 'cast-role' && matchedActor
-          ? `Explore how ${matchedActor.name} portrayed ${matchedPortrayal?.character_name || matchedActor.character_name} in ${movie.title} (${movie.channel_name}).`
-          : (pseo.related_stories_intro || movie.synopsis).slice(0, 158);
+        : spokeType === 'crew'
+          ? [
+              crew?.director ? `Directed by ${crew.director}.` : '',
+              crew?.story_writer ? `Story by ${crew.story_writer}.` : '',
+              crew?.script_writer ? `Script by ${crew.script_writer}.` : '',
+              crew?.producer ? `Produced by ${crew.producer}.` : '',
+            ]
+              .filter(Boolean)
+              .join(' ') ||
+            `Production credits, director, writers, and producer for ${movie.title} on ${movie.channel_name}.`
+          : spokeType === 'cast-role' && matchedActor
+            ? `Explore how ${matchedActor.name} portrayed ${matchedPortrayal?.character_name || matchedActor.character_name} in ${movie.title} (${movie.channel_name}).`
+            : (pseo.related_stories_intro || movie.synopsis).slice(0, 158);
 
   const jsonLd = buildPseoSpokeJsonLd({
     movie,
@@ -165,9 +180,11 @@ export function PseoGuidePage({ movieSlug, spokeType, actorSlug }: PseoGuidePage
                 ? 'Lessons'
                 : spokeType === 'meaning'
                   ? 'Names & Word Meanings'
-                  : spokeType === 'cast-role' && matchedActor
-                    ? matchedActor.name
-                    : 'Related Stories'}
+                  : spokeType === 'crew'
+                    ? 'Director & Crew'
+                    : spokeType === 'cast-role' && matchedActor
+                      ? matchedActor.name
+                      : 'Related Stories'}
             </li>
           </ol>
         </nav>
@@ -429,6 +446,41 @@ export function PseoGuidePage({ movieSlug, spokeType, actorSlug }: PseoGuidePage
                 )}
               </>
             )}
+
+            {/* SPOKE 5: DIRECTOR, WRITERS, PRODUCER & CREW */}
+            {spokeType === 'crew' && (
+              <section className="space-y-6">
+                <div className="glass-card rounded-2xl p-6">
+                  <h2 className="font-serif text-2xl font-semibold text-[#181615]">
+                    Production Credits &amp; Crew
+                  </h2>
+                  <p className="mt-2 text-sm text-[#5C564F]">
+                    Verified behind-the-camera credits for {movie.title} ({movie.channel_name}). Unverified roles
+                    are left unlisted rather than guessed.
+                  </p>
+                  <dl className="mt-5 divide-y divide-[#E6E1D8] border-y border-[#E6E1D8] text-sm">
+                    {[
+                      { role: 'Director', value: crew?.director },
+                      { role: 'Story Writer', value: crew?.story_writer },
+                      { role: 'Script Writer / Screenplay', value: crew?.script_writer },
+                      { role: 'Producer', value: crew?.producer },
+                    ].map((row) => (
+                      <div key={row.role} className="flex flex-wrap items-baseline justify-between gap-2 py-3.5">
+                        <dt className="text-xs font-semibold uppercase tracking-widest text-[#5C564F]">
+                          {row.role}
+                        </dt>
+                        <dd className="font-medium text-[#181615]">
+                          {row.value || <span className="text-[#8A8279]">Not listed in source</span>}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                  {crew?.crew_notes && (
+                    <p className="mt-4 text-sm leading-relaxed text-[#3F3A35]">{crew.crew_notes}</p>
+                  )}
+                </div>
+              </section>
+            )}
           </article>
 
           {/* Right Rail: Sibling pSEO Guide Spokes */}
@@ -467,6 +519,18 @@ export function PseoGuidePage({ movieSlug, spokeType, actorSlug }: PseoGuidePage
                   }`}
                 >
                   Character Names &amp; Story Word Meanings
+                </Link>
+              </li>
+              <li className="py-3">
+                <Link
+                  to={`/movie/${movie.slug}/crew`}
+                  className={`hover:underline ${
+                    spokeType === 'crew'
+                      ? 'font-semibold text-[#14532D]'
+                      : 'text-[#181615] hover:text-[#14532D]'
+                  }`}
+                >
+                  Director, Writers, Producer &amp; Crew
                 </Link>
               </li>
               <li className="py-3">

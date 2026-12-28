@@ -16,6 +16,7 @@ import {
   getBaseKeyType,
   getCastBySlug,
   getChannelBySlug,
+  getContactMessages,
   getCuratedLists,
   getListBySlug,
   getMovieBySlug,
@@ -25,6 +26,7 @@ import {
   isBaseConfigured,
   listBaseTables,
   saveAdminSetting,
+  saveContactMessage,
   saveEditorialMovie,
   searchMovies,
   updateCastMemberProfile,
@@ -33,10 +35,15 @@ import {
 import {
   extractBearerToken,
   getEnvAdminPasscode,
+  getInMemoryAdminAccount,
   getInMemoryAdminHash,
   hashAdminPassword,
   isSafeImageUrl,
+  isValidAdminEmail,
   issueAdminSessionToken,
+  normalizeAdminEmail,
+  parseAdminAccountSetting,
+  setInMemoryAdminAccount,
   setInMemoryAdminHash,
   verifyAdminPasswordHash,
   verifyAdminSessionToken,
@@ -46,9 +53,16 @@ import {
   defineMovieTerms,
   discussAndAuditMovie,
   generateFullPseoGuide,
+  generateMovieSection,
   isGeminiConfigured,
 } from './src/lib/geminiEditorial.js';
 import { INITIAL_CHANNELS } from './src/lib/seedData.js';
+import {
+  detectBotName,
+  getAnalyticsSummary,
+  recordAnalyticsHit,
+  resolveCountryFromRequest,
+} from './src/lib/analytics.js';
 import { getAdConfig, updateAdSlot } from './src/lib/adConfig.js';
 import {
   auditMovieSeo,
@@ -67,9 +81,18 @@ import { hasYoutubeApiKey, runYoutubeSync, slugify } from './src/lib/youtubeSync
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const PUBLIC_DIR = path.resolve(__dirname, 'public');
 const CAST_UPLOAD_DIR = path.resolve(__dirname, 'public', 'uploads', 'cast');
+const THUMBS_UPLOAD_DIR = path.resolve(__dirname, 'public', 'uploads', 'thumbs');
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
+
+function resolveAbsImageUrl(rawUrl: string | undefined, siteUrl: string): string {
+  const clean = String(rawUrl || '').trim();
+  if (!clean) return `${siteUrl}/src/assets/images/hero_lagos_cinema_still_1798362503489.jpg`;
+  if (/^https?:\/\//i.test(clean)) return clean;
+  return `${siteUrl}${clean.startsWith('/') ? clean : `/${clean}`}`;
+}
 
 function verifyBearerToken(authHeader: string, expectedSecret: string): boolean {
   if (!expectedSecret || expectedSecret.startsWith('<')) return false;
@@ -111,6 +134,7 @@ async function resolveSsrMeta(urlPath: string, queryParams: Record<string, unkno
         title: headline,
         description,
         canonical: `${siteUrl}${canonicalPath}`,
+        image: resolveAbsImageUrl(movie.thumbnail_url, siteUrl),
         robots: 'index, follow',
         jsonLdBlocks: buildPseoSpokeJsonLd(
           { movie, spokeType: 'lessons', headline, description, canonicalPath },
@@ -130,6 +154,7 @@ async function resolveSsrMeta(urlPath: string, queryParams: Record<string, unkno
         title: headline,
         description,
         canonical: `${siteUrl}${canonicalPath}`,
+        image: resolveAbsImageUrl(movie.thumbnail_url, siteUrl),
         robots: 'index, follow',
         jsonLdBlocks: buildPseoSpokeJsonLd(
           { movie, spokeType: 'meaning', headline, description, canonicalPath },
@@ -148,9 +173,36 @@ async function resolveSsrMeta(urlPath: string, queryParams: Record<string, unkno
         title: headline,
         description,
         canonical: `${siteUrl}${canonicalPath}`,
+        image: resolveAbsImageUrl(movie.thumbnail_url, siteUrl),
         robots: 'index, follow',
         jsonLdBlocks: buildPseoSpokeJsonLd(
           { movie, spokeType: 'related', headline, description, canonicalPath },
+          siteUrl
+        ),
+      };
+    }
+
+    if (movie && subRoute === 'crew') {
+      const crew = movie.pseo?.crew || {};
+      const headline = `${movie.title} Director, Story Writer, Script Writer & Producer | Nollywood.top`;
+      const description =
+        [
+          crew.director ? `Directed by ${crew.director}.` : '',
+          crew.story_writer ? `Story by ${crew.story_writer}.` : '',
+          crew.script_writer ? `Script by ${crew.script_writer}.` : '',
+          crew.producer ? `Produced by ${crew.producer}.` : '',
+        ]
+          .filter(Boolean)
+          .join(' ') || `Full director, writers, producer, and production crew credits for ${movie.title} on ${movie.channel_name}.`;
+      const canonicalPath = `/movie/${movie.slug}/crew`;
+      return {
+        title: headline,
+        description: description.slice(0, 158),
+        canonical: `${siteUrl}${canonicalPath}`,
+        image: resolveAbsImageUrl(movie.thumbnail_url, siteUrl),
+        robots: 'index, follow',
+        jsonLdBlocks: buildPseoSpokeJsonLd(
+          { movie, spokeType: 'crew', headline, description, canonicalPath },
           siteUrl
         ),
       };
@@ -166,6 +218,7 @@ async function resolveSsrMeta(urlPath: string, queryParams: Record<string, unkno
           title: headline,
           description,
           canonical: `${siteUrl}${canonicalPath}`,
+          image: resolveAbsImageUrl(actor.avatar_url || movie.thumbnail_url, siteUrl),
           robots: 'index, follow',
           jsonLdBlocks: buildPseoSpokeJsonLd(
             { movie, spokeType: 'cast-role', headline, description, canonicalPath, actor },
@@ -181,6 +234,7 @@ async function resolveSsrMeta(urlPath: string, queryParams: Record<string, unkno
         title: `${movie.title} — Cast, Synopsis, Lessons & Ending Explained | Nollywood.top`,
         description: movie.synopsis.slice(0, 158),
         canonical: `${siteUrl}/movie/${movie.slug}`,
+        image: resolveAbsImageUrl(movie.thumbnail_url, siteUrl),
         robots: 'index, follow',
         jsonLdBlocks,
       };
@@ -256,7 +310,7 @@ async function resolveSsrMeta(urlPath: string, queryParams: Record<string, unkno
     };
   }
 
-  if (cleanPath === '/ops' || cleanPath === '/control-nwood') {
+  if (cleanPath === '/ops' || cleanPath === '/control-nwood' || cleanPath.startsWith('/control-nwood/')) {
     return {
       title: 'Editorial Control Studio | Nollywood.top',
       description: 'Private editorial management, AI movie auditing, cast portraits, and Monetag settings.',
@@ -266,11 +320,63 @@ async function resolveSsrMeta(urlPath: string, queryParams: Record<string, unkno
     };
   }
 
+  if (cleanPath === '/about') {
+    return {
+      title: 'About Nollywood.top — Editorial Movie Guides & Cast Archive',
+      description: 'Learn how Nollywood.top indexes official Nollywood YouTube releases with full cast tables, director and crew credits, and plot guides.',
+      canonical: `${siteUrl}/about`,
+      image: resolveAbsImageUrl('', siteUrl),
+      robots: 'index, follow',
+      jsonLdBlocks: [],
+    };
+  }
+  if (cleanPath === '/contact') {
+    return {
+      title: 'Contact Us — Nollywood.top Editorial & Creator Support',
+      description: 'Contact Nollywood.top for cast or crew corrections, creator channel submissions, copyright inquiries, or editorial feedback.',
+      canonical: `${siteUrl}/contact`,
+      image: resolveAbsImageUrl('', siteUrl),
+      robots: 'index, follow',
+      jsonLdBlocks: [],
+    };
+  }
+  if (cleanPath === '/privacy') {
+    return {
+      title: 'Privacy Policy — Nollywood.top',
+      description: 'Read the Nollywood.top Privacy Policy covering YouTube privacy-enhanced embeds, analytics, cookies, and third-party ad slots.',
+      canonical: `${siteUrl}/privacy`,
+      image: resolveAbsImageUrl('', siteUrl),
+      robots: 'index, follow',
+      jsonLdBlocks: [],
+    };
+  }
+  if (cleanPath === '/terms') {
+    return {
+      title: 'Terms of Use — Nollywood.top',
+      description: 'Review the Nollywood.top Terms of Use, unofficial fan guide attribution policy, and YouTube embed compliance.',
+      canonical: `${siteUrl}/terms`,
+      image: resolveAbsImageUrl('', siteUrl),
+      robots: 'index, follow',
+      jsonLdBlocks: [],
+    };
+  }
+  if (cleanPath === '/sitemap') {
+    return {
+      title: 'Sitemap & URL Directory — Nollywood.top',
+      description: 'Complete XML sitemaps and HTML directory of all Nollywood.top movie guides, pSEO spokes, channel hubs, cast profiles, and pages.',
+      canonical: `${siteUrl}/sitemap`,
+      image: resolveAbsImageUrl('', siteUrl),
+      robots: 'index, follow',
+      jsonLdBlocks: [],
+    };
+  }
+
   return {
     title: 'Nollywood.top — Nollywood Movie Guides, Cast Index & Channel Hubs',
     description:
       'Discover official Nollywood YouTube releases with full cast tables, plot synopses, ending explanations, and curated channel archives on Nollywood.top.',
     canonical: `${siteUrl}${cleanPath === '/' ? '/' : cleanPath}`,
+    image: resolveAbsImageUrl('', siteUrl),
     robots: 'index, follow',
     jsonLdBlocks: [],
   };
@@ -280,6 +386,8 @@ function injectSsrHead(template: string, meta: Awaited<ReturnType<typeof resolve
   const jsonLdScripts = meta.jsonLdBlocks
     .map((block) => `<script type="application/ld+json">${safeJsonLdStringify(block)}</script>`)
     .join('\n    ');
+  const siteUrl = getSiteUrl();
+  const resolvedImg = resolveAbsImageUrl((meta as { image?: string }).image, siteUrl);
 
   let html = template
     .replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeHtmlAttr(meta.title)}</title>`)
@@ -308,12 +416,20 @@ function injectSsrHead(template: string, meta: Awaited<ReturnType<typeof resolve
       `<meta property="og:url" content="${escapeHtmlAttr(meta.canonical)}" />`
     )
     .replace(
+      /<meta\s+property="og:image"[\s\S]*?\/>/,
+      `<meta property="og:image" content="${escapeHtmlAttr(resolvedImg)}" />`
+    )
+    .replace(
       /<meta\s+name="twitter:title"[\s\S]*?\/>/,
       `<meta name="twitter:title" content="${escapeHtmlAttr(meta.title)}" />`
     )
     .replace(
       /<meta\s+name="twitter:description"[\s\S]*?\/>/,
       `<meta name="twitter:description" content="${escapeHtmlAttr(meta.description)}" />`
+    )
+    .replace(
+      /<meta\s+name="twitter:image"[\s\S]*?\/>/,
+      `<meta name="twitter:image" content="${escapeHtmlAttr(resolvedImg)}" />`
     )
     .replace('<!-- SSR_META_INJECT -->', jsonLdScripts);
 
@@ -323,6 +439,32 @@ function injectSsrHead(template: string, meta: Awaited<ReturnType<typeof resolve
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '4mb' }));
+
+  app.get('/favicon.svg', (_req, res) => {
+    const iconPath = path.join(PUBLIC_DIR, 'favicon.svg');
+    if (!fs.existsSync(iconPath)) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.sendFile(iconPath);
+  });
+
+  // Safely serve downloaded movie thumbnails from confined public/uploads/thumbs directory
+  app.get('/uploads/thumbs/:filename', (req, res) => {
+    const filename = path.basename(String(req.params.filename || ''));
+    if (!/^[a-zA-Z0-9._-]{4,120}$/.test(filename)) {
+      res.status(400).end();
+      return;
+    }
+    const resolved = path.resolve(THUMBS_UPLOAD_DIR, filename);
+    if (!resolved.startsWith(THUMBS_UPLOAD_DIR + path.sep) || !fs.existsSync(resolved)) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader('Cache-Control', 'public, max-age=604800');
+    res.sendFile(resolved);
+  });
 
   // Safely serve uploaded cast portraits from confined public/uploads/cast directory
   app.get('/uploads/cast/:filename', (req, res) => {
@@ -351,6 +493,20 @@ async function startServer() {
     return '';
   }
 
+  async function resolveStoredAdminAccount() {
+    const mem = getInMemoryAdminAccount();
+    if (mem) return mem;
+    const row = await getAdminSetting('admin_account_profile');
+    if (row?.setting_value) {
+      const parsed = parseAdminAccountSetting(row.setting_value);
+      if (parsed) {
+        setInMemoryAdminAccount(parsed);
+        return parsed;
+      }
+    }
+    return null;
+  }
+
   function requireAdminAuth(
     req: express.Request,
     res: express.Response,
@@ -377,7 +533,7 @@ async function startServer() {
 
   app.get('/sitemaps/:segment', async (req, res) => {
     const type = String(req.params.segment || '').replace(/\.xml$/, '');
-    if (!['channels', 'movies', 'guides', 'cast', 'lists'].includes(type)) {
+    if (!['pages', 'channels', 'movies', 'guides', 'cast', 'lists'].includes(type)) {
       res.status(404).type('text/plain').send('Sitemap segment not found');
       return;
     }
@@ -394,7 +550,12 @@ async function startServer() {
               ? 'cast'
               : 'lists';
       const urls = rows.map((row: { slug?: string; path?: string; updated_at?: string }) => ({
-        loc: row.path ? `${siteUrl}/${row.path}` : `${siteUrl}/${prefix}/${row.slug}`,
+        loc:
+          row.path !== undefined
+            ? row.path
+              ? `${siteUrl}/${row.path}`
+              : `${siteUrl}/`
+            : `${siteUrl}/${prefix}/${row.slug}`,
         lastmod: row.updated_at ? new Date(row.updated_at).toISOString() : undefined,
       }));
       res.type('application/xml; charset=utf-8').send(buildUrlsetXml(urls));
@@ -551,17 +712,70 @@ async function startServer() {
     res.json({ slots: getAdConfig() });
   });
 
+  app.post('/api/analytics/hit', async (req, res) => {
+    try {
+      const reqPath = String(req.body?.path || '/');
+      const referrer = String(req.body?.referrer || req.headers.referer || '');
+      const visitorId = String(req.body?.visitorId || '');
+      const userAgent = String(req.headers['user-agent'] || '');
+      const country = await resolveCountryFromRequest(req);
+      const result = await recordAnalyticsHit({
+        path: reqPath,
+        referrer,
+        visitorId,
+        userAgent,
+        country,
+      });
+      res.json(result);
+    } catch {
+      res.json({ ok: false });
+    }
+  });
+
+  app.post('/api/contact', async (req, res) => {
+    try {
+      const name = String(req.body?.name || '').trim();
+      const email = String(req.body?.email || '').trim();
+      const topic = String(req.body?.topic || 'General Feedback').trim();
+      const message = String(req.body?.message || '').trim();
+      if (name.length < 2) {
+        res.status(400).json({ error: 'Please enter your name.' });
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        res.status(400).json({ error: 'Please enter a valid email address.' });
+        return;
+      }
+      if (message.length < 10) {
+        res.status(400).json({ error: 'Please enter a message (at least 10 characters).' });
+        return;
+      }
+      const saved = await saveContactMessage({ name, email, topic, message });
+      res.json({ ok: true, id: saved.id });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Unable to submit message';
+      res.status(500).json({ error: msg });
+    }
+  });
+
   // Hidden Admin Auth (/control-nwood)
   app.get('/api/control-nwood/auth/status', async (req, res) => {
     try {
       const envPass = getEnvAdminPasscode();
-      const storedHash = envPass ? '' : await resolveStoredAdminHash();
+      const [storedHash, adminAccount] = envPass
+        ? ['', null]
+        : await Promise.all([resolveStoredAdminHash(), resolveStoredAdminAccount()]);
       const token = extractBearerToken(String(req.headers.authorization || ''));
-      const authenticated = Boolean(verifyAdminSessionToken(token));
+      const session = verifyAdminSessionToken(token);
       res.json({
-        authenticated,
+        authenticated: Boolean(session),
         requiresSetup: !envPass && !storedHash,
-        authMode: envPass ? 'env_passcode' : storedHash ? 'claimed_password' : 'unclaimed',
+        authMode: envPass ? 'env_passcode' : storedHash ? 'claimed_account' : 'unclaimed',
+        adminAccount: adminAccount
+          ? { name: adminAccount.name, email: adminAccount.email, createdAt: adminAccount.createdAt }
+          : null,
+        baseConfigured: isBaseConfigured(),
+        baseKeyType: getBaseKeyType(),
         geminiConfigured: isGeminiConfigured(),
       });
     } catch (error) {
@@ -575,42 +789,66 @@ async function startServer() {
       const envPass = getEnvAdminPasscode();
       const existingHash = envPass ? 'env' : await resolveStoredAdminHash();
       if (envPass || existingHash) {
-        res.status(409).json({ error: 'Admin password is already configured.' });
+        res.status(409).json({ error: 'Admin account has already been opened.' });
         return;
       }
+      const name = String(req.body?.name || '').trim();
+      const email = normalizeAdminEmail(req.body?.email || '');
       const password = String(req.body?.password || '');
+      if (name.length < 2) {
+        res.status(400).json({ error: 'Admin full name must be at least 2 characters.' });
+        return;
+      }
+      if (!isValidAdminEmail(email)) {
+        res.status(400).json({ error: 'Please enter a valid admin email address.' });
+        return;
+      }
       const hash = hashAdminPassword(password);
+      const accountProfile = {
+        name,
+        email,
+        createdAt: new Date().toISOString(),
+      };
       await saveAdminSetting('admin_password_hash', hash);
+      await saveAdminSetting('admin_account_profile', JSON.stringify(accountProfile));
       setInMemoryAdminHash(hash);
-      const token = issueAdminSessionToken();
-      res.json({ ok: true, token });
+      setInMemoryAdminAccount(accountProfile);
+      const token = issueAdminSessionToken(accountProfile);
+      res.json({ ok: true, token, adminAccount: accountProfile });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unable to claim admin password';
+      const message = error instanceof Error ? error.message : 'Unable to open admin account';
       res.status(400).json({ error: message });
     }
   });
 
   app.post('/api/control-nwood/auth/login', async (req, res) => {
     try {
+      const emailInput = normalizeAdminEmail(req.body?.email || '');
       const password = String(req.body?.password || '');
       const envPass = getEnvAdminPasscode();
       let valid = false;
+      let accountProfile = null;
       if (envPass) {
         valid = verifyPlainPasscode(password, envPass);
       } else {
-        const storedHash = await resolveStoredAdminHash();
+        const [storedHash, storedAccount] = await Promise.all([
+          resolveStoredAdminHash(),
+          resolveStoredAdminAccount(),
+        ]);
         if (!storedHash) {
-          res.status(409).json({ error: 'Admin password has not been set up yet.' });
+          res.status(409).json({ error: 'Admin account has not been opened yet.' });
           return;
         }
-        valid = verifyAdminPasswordHash(password, storedHash);
+        accountProfile = storedAccount;
+        const emailMatches = !storedAccount?.email || emailInput === storedAccount.email;
+        valid = emailMatches && verifyAdminPasswordHash(password, storedHash);
       }
       if (!valid) {
-        res.status(401).json({ error: 'Incorrect admin password.' });
+        res.status(401).json({ error: 'Incorrect admin credentials.' });
         return;
       }
-      const token = issueAdminSessionToken();
-      res.json({ ok: true, token });
+      const token = issueAdminSessionToken(accountProfile);
+      res.json({ ok: true, token, adminAccount: accountProfile });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Sign-in failed';
       res.status(500).json({ error: message });
@@ -619,11 +857,15 @@ async function startServer() {
 
   app.post('/api/control-nwood/auth/reset-claim', requireAdminAuth, async (_req, res) => {
     try {
-      await deleteAdminSetting('admin_password_hash');
+      await Promise.all([
+        deleteAdminSetting('admin_password_hash'),
+        deleteAdminSetting('admin_account_profile'),
+      ]);
       setInMemoryAdminHash('');
+      setInMemoryAdminAccount(null);
       res.json({ ok: true });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unable to reset admin password';
+      const message = error instanceof Error ? error.message : 'Unable to reset admin account';
       res.status(500).json({ error: message });
     }
   });
@@ -631,12 +873,13 @@ async function startServer() {
   // Protected /control-nwood Editorial Studio APIs
   app.get('/api/control-nwood/overview', requireAdminAuth, async (_req, res) => {
     try {
-      const [movies, channels, cast, runs, existingTables] = await Promise.all([
+      const [movies, channels, cast, runs, existingTables, contactMessages] = await Promise.all([
         getAllMovies(200),
         getActiveChannels(),
         getAllCastMembers(),
         getSyncRuns(20),
         listBaseTables(),
+        getContactMessages(),
       ]);
       const rawBase = (process.env.BASE_API_URL || 'https://base.pookietech.com').replace(/\/+$/, '');
       const queryEndpoint = rawBase.endsWith('/query') ? rawBase : `${rawBase}/query`;
@@ -645,6 +888,7 @@ async function startServer() {
         channels,
         cast,
         runs,
+        contactMessages,
         slots: getAdConfig(),
         integrations: {
           baseConfigured: isBaseConfigured(),
@@ -818,6 +1062,30 @@ async function startServer() {
     }
   });
 
+  app.post('/api/control-nwood/ai/generate-section', requireAdminAuth, async (req, res) => {
+    try {
+      const section = String(req.body?.section || '').trim();
+      const movieInput = req.body?.movie;
+      if (!movieInput?.title) {
+        res.status(400).json({ error: 'Provide a movie title before generating a section.' });
+        return;
+      }
+      const allMovies = await getAllMovies(30);
+      const related = allMovies.filter((m: { slug: string }) => m.slug !== movieInput.slug).slice(0, 6);
+      const customNotes = String(req.body?.customNotes || '').trim();
+      const sectionData = await generateMovieSection({
+        section,
+        movie: movieInput,
+        relatedMovies: related,
+        customNotes,
+      });
+      res.json({ ok: true, section, data: sectionData });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Gemini section generation failed';
+      res.status(500).json({ error: message });
+    }
+  });
+
   app.post('/api/control-nwood/ai/define-terms', requireAdminAuth, async (req, res) => {
     try {
       const movieTitle = String(req.body?.movieTitle || '').trim();
@@ -854,6 +1122,65 @@ async function startServer() {
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : 'Editorial discussion failed';
       res.status(500).json({ error: errMsg });
+    }
+  });
+
+  app.get('/api/control-nwood/analytics', requireAdminAuth, async (_req, res) => {
+    try {
+      const analytics = await getAnalyticsSummary();
+      res.json({ ok: true, analytics });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unable to load analytics';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  app.post('/api/control-nwood/channels', requireAdminAuth, async (req, res) => {
+    try {
+      const name = String(req.body?.name || '').trim();
+      const handleRaw = String(req.body?.handle || '').trim();
+      const youtubeChannelId = String(req.body?.youtube_channel_id || '').trim();
+      if (!name || (!handleRaw && !youtubeChannelId)) {
+        res.status(400).json({ error: 'Channel name and YouTube @handle or Channel ID are required.' });
+        return;
+      }
+      const handle = handleRaw ? (handleRaw.startsWith('@') ? handleRaw : `@${handleRaw}`) : '';
+      const slug = String(req.body?.slug || '').trim() || slugify(name);
+      const description =
+        String(req.body?.description || '').trim() ||
+        `Unofficial fan guide and editorial release archive indexing full-length Nollywood releases published officially on ${name}.`;
+      const saved = await upsertChannel({
+        slug,
+        name,
+        handle,
+        youtube_channel_id: youtubeChannelId,
+        description,
+        is_active: req.body?.is_active !== false,
+      });
+      res.json({ ok: true, channel: saved });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unable to save channel';
+      res.status(400).json({ error: message });
+    }
+  });
+
+  app.patch('/api/control-nwood/channels/:slug', requireAdminAuth, async (req, res) => {
+    try {
+      const existing = await getChannelBySlug(req.params.slug);
+      if (!existing) {
+        res.status(404).json({ error: 'Channel not found.' });
+        return;
+      }
+      const saved = await upsertChannel({
+        ...existing,
+        is_active: req.body?.is_active !== undefined ? Boolean(req.body.is_active) : existing.is_active,
+        handle: req.body?.handle !== undefined ? String(req.body.handle) : existing.handle,
+        description: req.body?.description !== undefined ? String(req.body.description) : existing.description,
+      });
+      res.json({ ok: true, channel: saved });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unable to update channel';
+      res.status(400).json({ error: message });
     }
   });
 
@@ -942,6 +1269,14 @@ async function startServer() {
     app.use('*', async (req, res, next) => {
       try {
         const url = req.originalUrl;
+        const ua = String(req.headers['user-agent'] || '');
+        if (detectBotName(ua)) {
+          recordAnalyticsHit({
+            path: url.split('?')[0] || '/',
+            referrer: String(req.headers.referer || ''),
+            userAgent: ua,
+          }).catch(() => {});
+        }
         const rawTemplate = fs.readFileSync(path.resolve(__dirname, 'index.html'), 'utf-8');
         const transformed = await vite.transformIndexHtml(url, rawTemplate);
         const meta = await resolveSsrMeta(url, req.query as Record<string, unknown>);
@@ -956,6 +1291,14 @@ async function startServer() {
     const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir, { index: false }));
     app.use('*', async (req, res) => {
+      const ua = String(req.headers['user-agent'] || '');
+      if (detectBotName(ua)) {
+        recordAnalyticsHit({
+          path: req.originalUrl.split('?')[0] || '/',
+          referrer: String(req.headers.referer || ''),
+          userAgent: ua,
+        }).catch(() => {});
+      }
       const rawTemplate = fs.readFileSync(path.join(distDir, 'index.html'), 'utf-8');
       const meta = await resolveSsrMeta(req.originalUrl, req.query as Record<string, unknown>);
       const html = injectSsrHead(rawTemplate, meta);
@@ -963,9 +1306,32 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Nollywood.top server listening on http://0.0.0.0:${PORT}`);
-  });
+  const host = process.env.HOST?.trim();
+  const onListen = () => {
+    const displayHost = !host || host === '0.0.0.0' ? 'localhost' : host;
+    console.log(`Nollywood.top server listening on http://${displayHost}:${PORT}`);
+
+    // Automatic background YouTube sync for new Nov 1, 2026+ full features
+    const intervalMinutes = Math.max(Number(process.env.AUTO_SYNC_INTERVAL_MINUTES || 360), 15);
+    if (hasYoutubeApiKey()) {
+      const runAutoSync = () => {
+        runYoutubeSync({ dryRun: false, maxPerChannel: 15, source: 'auto_scheduler' })
+          .then((r) => {
+            console.log(`[auto-sync] Checked ${r.channelsChecked} channels, processed ${r.itemsImported} features.`);
+          })
+          .catch((err) => {
+            console.warn('[auto-sync] Background sync skipped/error:', err?.message || err);
+          });
+      };
+      setTimeout(runAutoSync, 45_000).unref();
+      setInterval(runAutoSync, intervalMinutes * 60_000).unref();
+    }
+  };
+  if (host) {
+    app.listen(PORT, host, onListen);
+  } else {
+    app.listen(PORT, onListen);
+  }
 }
 
 startServer().catch((err) => {

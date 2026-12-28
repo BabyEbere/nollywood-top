@@ -199,6 +199,54 @@ export function MoviePage({ slug, adConfig }: MoviePageProps) {
             {/* Monetag In-Page Push slot (only renders when enabled with a zone ID) */}
             <AdSlot format="inPagePush" adConfig={adConfig} />
 
+            {/* Director, Writers, Producer & Crew Credits */}
+            {(movie.pseo?.crew?.director ||
+              movie.pseo?.crew?.story_writer ||
+              movie.pseo?.crew?.script_writer ||
+              movie.pseo?.crew?.producer) && (
+              <section id="crew-credits" aria-labelledby="crew-heading" className="mt-10">
+                <div className="glass-card rounded-2xl p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 id="crew-heading" className="font-serif text-2xl font-semibold text-[#181615]">
+                      Director, Writers &amp; Crew
+                    </h2>
+                    <Link
+                      to={`/movie/${movie.slug}/crew`}
+                      className="text-xs font-medium text-[#14532D] hover:underline underline-offset-4"
+                    >
+                      Full Crew Guide →
+                    </Link>
+                  </div>
+                  <dl className="mt-4 grid gap-3 sm:grid-cols-2 text-sm">
+                    {movie.pseo.crew.director && (
+                      <div>
+                        <dt className="text-xs uppercase tracking-widest text-[#5C564F]">Director</dt>
+                        <dd className="mt-0.5 font-medium text-[#181615]">{movie.pseo.crew.director}</dd>
+                      </div>
+                    )}
+                    {movie.pseo.crew.story_writer && (
+                      <div>
+                        <dt className="text-xs uppercase tracking-widest text-[#5C564F]">Story Writer</dt>
+                        <dd className="mt-0.5 font-medium text-[#181615]">{movie.pseo.crew.story_writer}</dd>
+                      </div>
+                    )}
+                    {movie.pseo.crew.script_writer && (
+                      <div>
+                        <dt className="text-xs uppercase tracking-widest text-[#5C564F]">Script Writer</dt>
+                        <dd className="mt-0.5 font-medium text-[#181615]">{movie.pseo.crew.script_writer}</dd>
+                      </div>
+                    )}
+                    {movie.pseo.crew.producer && (
+                      <div>
+                        <dt className="text-xs uppercase tracking-widest text-[#5C564F]">Producer</dt>
+                        <dd className="mt-0.5 font-medium text-[#181615]">{movie.pseo.crew.producer}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </div>
+              </section>
+            )}
+
             {/* Cast and Crew Table with Reusable Portraits + Portrayal Guide Links */}
             <section id="cast-credits" aria-labelledby="cast-heading" className="mt-12">
               <h2 id="cast-heading" className="font-serif text-2xl font-semibold text-[#181615]">

@@ -6,6 +6,7 @@ interface HeadMetaProps {
   description: string;
   canonicalPath?: string;
   robots?: string;
+  image?: string;
   jsonLd?: unknown[];
 }
 
@@ -24,20 +25,29 @@ export function HeadMeta({
   description,
   canonicalPath = '/',
   robots = 'index, follow',
+  image,
   jsonLd = [],
 }: HeadMetaProps) {
   useEffect(() => {
     document.title = title;
     const origin = 'https://nollywood.top';
     const canonical = `${origin}${canonicalPath.startsWith('/') ? canonicalPath : `/${canonicalPath}`}`;
+    const defaultImg = `${origin}/src/assets/images/hero_lagos_cinema_still_1798362503489.jpg`;
+    const resolvedImage = image
+      ? image.startsWith('http')
+        ? image
+        : `${origin}${image.startsWith('/') ? image : `/${image}`}`
+      : defaultImg;
 
     upsertMeta('meta[name="description"]', { name: 'description' }, description);
     upsertMeta('meta[name="robots"]', { name: 'robots' }, robots);
     upsertMeta('meta[property="og:title"]', { property: 'og:title' }, title);
     upsertMeta('meta[property="og:description"]', { property: 'og:description' }, description);
     upsertMeta('meta[property="og:url"]', { property: 'og:url' }, canonical);
+    upsertMeta('meta[property="og:image"]', { property: 'og:image' }, resolvedImage);
     upsertMeta('meta[name="twitter:title"]', { name: 'twitter:title' }, title);
     upsertMeta('meta[name="twitter:description"]', { name: 'twitter:description' }, description);
+    upsertMeta('meta[name="twitter:image"]', { name: 'twitter:image' }, resolvedImage);
 
     let link = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (!link) {
@@ -47,7 +57,6 @@ export function HeadMeta({
     }
     link.setAttribute('href', canonical);
 
-    // Replace previous JSON-LD scripts cleanly
     document.head
       .querySelectorAll('script[type="application/ld+json"]')
       .forEach((node) => node.remove());
@@ -59,7 +68,7 @@ export function HeadMeta({
       script.textContent = safeJsonLdStringify(block);
       document.head.appendChild(script);
     });
-  }, [title, description, canonicalPath, robots, jsonLd]);
+  }, [title, description, canonicalPath, robots, image, jsonLd]);
 
   return null;
 }

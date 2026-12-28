@@ -48,6 +48,14 @@ export interface PseoRelatedStory {
   connection: string;
 }
 
+export interface MovieCrewCredits {
+  director: string;
+  story_writer: string;
+  script_writer: string;
+  producer: string;
+  crew_notes: string;
+}
+
 export interface MoviePseoData {
   lessons_intro: string;
   lessons: PseoLesson[];
@@ -55,6 +63,7 @@ export interface MoviePseoData {
   term_meanings: PseoTermMeaning[];
   related_stories_intro: string;
   related_story_links: PseoRelatedStory[];
+  crew?: MovieCrewCredits;
 }
 
 export interface Movie {

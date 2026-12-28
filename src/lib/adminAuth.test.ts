@@ -4,7 +4,10 @@ import {
   extractBearerToken,
   hashAdminPassword,
   isSafeImageUrl,
+  isValidAdminEmail,
   issueAdminSessionToken,
+  normalizeAdminEmail,
+  parseAdminAccountSetting,
   verifyAdminPasswordHash,
   verifyAdminSessionToken,
 } from './adminAuth.js';
@@ -44,4 +47,25 @@ test('isSafeImageUrl allows safe portrait URLs and blocks javascript/data/XSS ve
   assert.equal(isSafeImageUrl('data:image/svg+xml,<svg onload=alert(1)>'), false);
   assert.equal(isSafeImageUrl('/uploads/cast/../../etc/passwd'), false);
   assert.equal(isSafeImageUrl('//evil.example/img.png'), false);
+});
+
+test('admin account email normalization, validation, and profile parsing work safely', () => {
+  assert.equal(normalizeAdminEmail('  Editor@Nollywood.Top '), 'editor@nollywood.top');
+  assert.equal(isValidAdminEmail('editor@nollywood.top'), true);
+  assert.equal(isValidAdminEmail('not-an-email'), false);
+
+  const parsed = parseAdminAccountSetting(
+    JSON.stringify({ name: 'Chidi Admin', email: 'Admin@Nollywood.Top', createdAt: '2026-12-28T00:00:00Z' })
+  );
+  assert.deepEqual(parsed, {
+    name: 'Chidi Admin',
+    email: 'admin@nollywood.top',
+    createdAt: '2026-12-28T00:00:00Z',
+  });
+  assert.equal(parseAdminAccountSetting('invalid-json'), null);
+
+  const token = issueAdminSessionToken(parsed);
+  const verified = verifyAdminSessionToken(token);
+  assert.equal(verified?.email, 'admin@nollywood.top');
+  assert.equal(verified?.name, 'Chidi Admin');
 });

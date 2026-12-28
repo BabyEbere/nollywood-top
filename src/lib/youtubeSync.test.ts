@@ -4,6 +4,7 @@ import {
   decodeHtmlEntities,
   extractDraftCast,
   extractPartInfo,
+  isEligibleFeatureVideo,
   mergeMoviePreservingEditorial,
   parseIsoDuration,
   slugify,
@@ -64,4 +65,44 @@ test('mergeMoviePreservingEditorial never overwrites manually edited summaries o
   assert.equal(merged.ending_explained, existing.ending_explained);
   assert.equal(merged.views_snapshot, 250000);
   assert.equal(merged.duration_seconds, 6050);
+});
+
+test('isEligibleFeatureVideo enforces Nov 1 2026 cutoff and skips short clips/trailers', () => {
+  const fullMovie = {
+    snippet: {
+      title: 'LOVE IN IKOYI - RUTH KADIRI, MAURICE SAM',
+      publishedAt: '2026-11-01T00:00:00Z',
+      liveBroadcastContent: 'none',
+    },
+    contentDetails: { duration: 'PT1H22M' },
+  };
+  assert.equal(isEligibleFeatureVideo(fullMovie).eligible, true);
+
+  const beforeCutoff = {
+    ...fullMovie,
+    snippet: { ...fullMovie.snippet, publishedAt: '2026-10-31T23:59:59Z' },
+  };
+  assert.deepEqual(isEligibleFeatureVideo(beforeCutoff), {
+    eligible: false,
+    reason: 'before_cutoff',
+  });
+
+  const shortClip = {
+    ...fullMovie,
+    contentDetails: { duration: 'PT8M15S' },
+  };
+  assert.deepEqual(isEligibleFeatureVideo(shortClip), {
+    eligible: false,
+    reason: 'short_duration',
+  });
+
+  const trailer = {
+    ...fullMovie,
+    snippet: { ...fullMovie.snippet, title: 'LOVE IN IKOYI OFFICIAL TRAILER #shorts' },
+    contentDetails: { duration: 'PT35M' },
+  };
+  assert.deepEqual(isEligibleFeatureVideo(trailer), {
+    eligible: false,
+    reason: 'clip_or_promo',
+  });
 });

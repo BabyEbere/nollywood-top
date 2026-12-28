@@ -9,7 +9,7 @@ interface RouterContextValue {
 const RouterContext = createContext<RouterContextValue>({
   pathname: '/',
   search: '',
-  navigate: () => {},
+  navigate: () => { },
 });
 
 export function RouterProvider({ children }: { children: React.ReactNode }) {
@@ -28,6 +28,14 @@ export function RouterProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+
+  useEffect(() => {
+    if (!window.location.hash) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    }
+  }, [location.pathname, location.search]);
 
   const navigate = useCallback((to: string, options?: { replace?: boolean }) => {
     const url = new URL(to, window.location.origin);

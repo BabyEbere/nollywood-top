@@ -14,7 +14,7 @@
     "seed:channels": "node scripts/seed-channels.js",
     "sync:youtube": "node scripts/sync-youtube.js",
     "sync:dry-run": "node scripts/sync-youtube.js --dry-run",
-    "test": "tsx --test src/lib/seo.test.ts src/lib/youtubeSync.test.ts src/lib/baseClient.test.ts"
+    "test": "tsx --test src/lib/seo.test.ts src/lib/youtubeSync.test.ts src/lib/baseClient.test.ts src/lib/adminAuth.test.ts src/lib/analytics.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

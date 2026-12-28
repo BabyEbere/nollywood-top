@@ -119,6 +119,10 @@ export function buildMovieJsonLd(movie, siteUrlOverride) {
     ? movie.thumbnail_url
     : `${siteUrl}${movie.thumbnail_url || ''}`;
   const faqs = buildMovieFaqs(movie);
+  const pseo = parsePseoData(movie);
+  const crew = pseo.crew;
+  const writerNames = [crew.story_writer, crew.script_writer].filter(Boolean);
+  const uniqueWriters = Array.from(new Set(writerNames));
 
   return [
     {
@@ -130,6 +134,12 @@ export function buildMovieJsonLd(movie, siteUrlOverride) {
       datePublished: movie.release_date || undefined,
       duration: toIsoDuration(movie.duration_seconds),
       description: movie.synopsis,
+      director: crew.director ? { '@type': 'Person', name: crew.director } : undefined,
+      author:
+        uniqueWriters.length > 0
+          ? uniqueWriters.map((name) => ({ '@type': 'Person', name }))
+          : undefined,
+      producer: crew.producer ? { '@type': 'Person', name: crew.producer } : undefined,
       actor: (movie.cast || []).map((member) => ({
         '@type': 'Person',
         name: member.name,
@@ -231,6 +241,13 @@ export function emptyPseoData() {
     term_meanings: [],
     related_stories_intro: '',
     related_story_links: [],
+    crew: {
+      director: '',
+      story_writer: '',
+      script_writer: '',
+      producer: '',
+      crew_notes: '',
+    },
   };
 }
 
@@ -259,12 +276,14 @@ export function parsePseoData(movieOrRaw) {
       'cast_portrayals' in movieOrRaw ||
       'term_meanings' in movieOrRaw ||
       'related_stories_intro' in movieOrRaw ||
-      'related_story_links' in movieOrRaw)
+      'related_story_links' in movieOrRaw ||
+      'crew' in movieOrRaw)
   ) {
     parsed = movieOrRaw;
   }
   if (!parsed || typeof parsed !== 'object') return fallback;
 
+  const rawCrew = parsed.crew && typeof parsed.crew === 'object' ? parsed.crew : {};
   return {
     lessons_intro: String(parsed.lessons_intro || ''),
     lessons: Array.isArray(parsed.lessons) ? parsed.lessons : [],
@@ -272,6 +291,13 @@ export function parsePseoData(movieOrRaw) {
     term_meanings: Array.isArray(parsed.term_meanings) ? parsed.term_meanings : [],
     related_stories_intro: String(parsed.related_stories_intro || ''),
     related_story_links: Array.isArray(parsed.related_story_links) ? parsed.related_story_links : [],
+    crew: {
+      director: String(rawCrew.director || ''),
+      story_writer: String(rawCrew.story_writer || ''),
+      script_writer: String(rawCrew.script_writer || ''),
+      producer: String(rawCrew.producer || ''),
+      crew_notes: String(rawCrew.crew_notes || ''),
+    },
   };
 }
 
@@ -296,6 +322,11 @@ export function auditMovieSeo(movie) {
     ]),
     pseo.related_stories_intro,
     ...pseo.related_story_links.flatMap((r) => [r?.title || '', r?.connection || '']),
+    pseo.crew?.director || '',
+    pseo.crew?.story_writer || '',
+    pseo.crew?.script_writer || '',
+    pseo.crew?.producer || '',
+    pseo.crew?.crew_notes || '',
     ...buildMovieFaqs(movie || {}).flatMap((f) => [f.question, f.answer]),
   ];
 
@@ -308,6 +339,12 @@ export function auditMovieSeo(movie) {
     hasTermMeanings: pseo.term_meanings.length >= 2,
     hasCastPortrayals: pseo.cast_portrayals.length >= 1,
     hasRelatedStories: Boolean(pseo.related_stories_intro || pseo.related_story_links.length > 0),
+    hasCrewCredits: Boolean(
+      pseo.crew?.director ||
+        pseo.crew?.story_writer ||
+        pseo.crew?.script_writer ||
+        pseo.crew?.producer
+    ),
   };
 
   const passedCount = Object.values(checks).filter(Boolean).length;
@@ -338,9 +375,11 @@ export function buildPseoSpokeJsonLd({ movie, spokeType, headline, description, 
       ? `What to Learn from ${movie.title}`
       : spokeType === 'meaning'
         ? `Names & Word Meanings`
-        : spokeType === 'cast-role' && actor
-          ? `${actor.name} Role Guide`
-          : `Related Movie Stories`;
+        : spokeType === 'crew'
+          ? `Director, Writers & Crew`
+          : spokeType === 'cast-role' && actor
+            ? `${actor.name} Role Guide`
+            : `Related Movie Stories`;
 
   return [
     {
@@ -376,7 +415,7 @@ export function buildPseoSpokeJsonLd({ movie, spokeType, headline, description, 
 
 export function buildSitemapIndexXml(siteUrlOverride) {
   const siteUrl = getSiteUrl(siteUrlOverride);
-  const segments = ['channels', 'movies', 'guides', 'cast', 'lists'];
+  const segments = ['pages', 'channels', 'movies', 'guides', 'cast', 'lists'];
   const items = segments
     .map((type) => `  <sitemap>\n    <loc>${escapeXml(`${siteUrl}/sitemaps/${type}.xml`)}</loc>\n  </sitemap>`)
     .join('\n');
