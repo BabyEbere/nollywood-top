@@ -2,40 +2,35 @@
 // Uses low-quota channels.list + playlistItems.list + videos.list calls, upserts movies keyed on
 // youtube_video_id without overwriting manually edited synopses, and logs runs to sync_runs.
 
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   getActiveChannels,
   getAllMovies,
+  isBaseConfigured,
   linkMovieCastIfEmpty,
   logSyncRun,
+  uploadFileToBaseStorage,
   upsertChannel,
   upsertMoviePreserveEditorial,
 } from './baseClient.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const THUMBS_UPLOAD_DIR = path.resolve(__dirname, '..', '..', 'public', 'uploads', 'thumbs');
-
-export async function downloadThumbnailLocally(videoId, remoteUrl) {
+export async function uploadThumbnailToBaseStorage(videoId, remoteUrl) {
   const cleanId = String(videoId || '').trim();
-  if (!/^[a-zA-Z0-9_-]{11}$/.test(cleanId) || !remoteUrl) return remoteUrl || '';
+  if (!/^[a-zA-Z0-9_-]{11}$/.test(cleanId) || !remoteUrl || !isBaseConfigured()) {
+    return remoteUrl || '';
+  }
   try {
-    const filename = `${cleanId}.jpg`;
-    const targetPath = path.resolve(THUMBS_UPLOAD_DIR, filename);
-    if (!targetPath.startsWith(THUMBS_UPLOAD_DIR + path.sep)) return remoteUrl;
-    if (fs.existsSync(targetPath)) return `/uploads/thumbs/${filename}`;
-
     const res = await fetch(remoteUrl, { signal: AbortSignal.timeout(5000) });
     if (!res.ok) return remoteUrl;
     const arrayBuf = await res.arrayBuffer();
     const buf = Buffer.from(arrayBuf);
     if (buf.length < 512 || buf.length > 4 * 1024 * 1024) return remoteUrl;
-
-    fs.mkdirSync(THUMBS_UPLOAD_DIR, { recursive: true });
-    fs.writeFileSync(targetPath, buf);
-    return `/uploads/thumbs/${filename}`;
+    const contentType = res.headers.get('content-type') || 'image/jpeg';
+    const ext = contentType.includes('png') ? 'png' : contentType.includes('webp') ? 'webp' : 'jpg';
+    return await uploadFileToBaseStorage({
+      buffer: buf,
+      filename: `thumb-${cleanId}.${ext}`,
+      mimeType: contentType,
+    });
   } catch {
     return remoteUrl;
   }
@@ -423,7 +418,9 @@ export async function runYoutubeSync({
           video.snippet?.thumbnails?.maxres?.url ||
           video.snippet?.thumbnails?.high?.url ||
           `https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`;
-        const localThumb = dryRun ? remoteThumb : await downloadThumbnailLocally(video.id, remoteThumb);
+        const hostedThumb = dryRun
+          ? remoteThumb
+          : await uploadThumbnailToBaseStorage(video.id, remoteThumb);
 
         const movieRecord = {
           youtube_video_id: video.id,
@@ -432,7 +429,7 @@ export async function runYoutubeSync({
           title,
           release_date: releaseDate,
           duration_seconds: durationSeconds,
-          thumbnail_url: localThumb,
+          thumbnail_url: hostedThumb,
           synopsis: buildCleanSynopsis(video.snippet?.description || '', title, channel.name, castNamesText),
           ending_explained: `Thematic and ending notes for ${title} are queued for editorial completion while the official YouTube release remains accessible above.`,
           part_info: partInfo,

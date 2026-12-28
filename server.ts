@@ -30,6 +30,7 @@ import {
   saveEditorialMovie,
   searchMovies,
   updateCastMemberProfile,
+  uploadFileToBaseStorage,
   upsertChannel,
 } from './src/lib/baseClient.js';
 import {
@@ -1010,8 +1011,18 @@ async function startServer() {
         return;
       }
 
-      fs.mkdirSync(CAST_UPLOAD_DIR, { recursive: true });
       const safeName = `${crypto.randomUUID()}.${ext}`;
+      if (isBaseConfigured()) {
+        const hostedUrl = await uploadFileToBaseStorage({
+          buffer,
+          filename: safeName,
+          mimeType: mime,
+        });
+        res.json({ ok: true, avatar_url: hostedUrl });
+        return;
+      }
+
+      fs.mkdirSync(CAST_UPLOAD_DIR, { recursive: true });
       const targetPath = path.resolve(CAST_UPLOAD_DIR, safeName);
       if (!targetPath.startsWith(CAST_UPLOAD_DIR + path.sep)) {
         res.status(400).json({ error: 'Invalid upload path.' });

@@ -113,6 +113,37 @@ export function getBaseKeyType() {
 }
 
 /**
+ * Uploads an image/file buffer directly to Base by PookieTech Storage (`POST /storage`)
+ * and returns the permanent hosted URL (`https://base.pookietech.com/uploads/base/...`).
+ */
+export async function uploadFileToBaseStorage({ buffer, filename, mimeType = 'image/jpeg' }) {
+  const { apiUrl, apiKey } = getConfig();
+  if (!isBaseConfigured()) {
+    throw new Error('BASE_API_KEY is not configured');
+  }
+  const storageUrl = `${apiUrl.replace(/\/query$/, '')}/storage`;
+  const formData = new FormData();
+  const blob = new Blob([buffer], { type: mimeType });
+  formData.append('file', blob, filename || 'upload.jpg');
+
+  const res = await fetch(storageUrl, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}` },
+    body: formData,
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) {
+    throw new Error(`Base Storage upload failed (${res.status}): ${await res.text()}`);
+  }
+  const json = await res.json();
+  const url = json?.file?.url || json?.url || '';
+  if (!url) {
+    throw new Error('Base Storage did not return a file URL');
+  }
+  return url;
+}
+
+/**
  * Returns a configured `base-pookietech` admin client using the server-only BASE_API_KEY (`pkdb_sec_*`).
  * Pass `customFetch` in unit tests to intercept outbound Query API calls.
  */
