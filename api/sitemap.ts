@@ -21,7 +21,7 @@ function escapeXml(value: string): string {
 }
 
 export default async function handler(_req: any, res: any) {
-  const siteUrl = (process.env.SITE_URL || 'https://nollywood.top').replace(/\/+$/, '');
+  const siteUrl = (process.env.SITE_URL || 'https://nollywood.top').trim().replace(/\/+$/, '');
   const [movies, channels, cast] = await Promise.all([
     selectTable('movies', 500).catch(() => []),
     selectTable('channels', 100).catch(() => []),

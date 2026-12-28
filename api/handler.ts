@@ -360,7 +360,7 @@ export default async function handler(req: any, res: any) {
             baseKeyType: String(process.env.BASE_API_KEY || '').startsWith('pkdb_sec_') ? 'secret' : 'publishable',
             youtubeConfigured: Boolean(process.env.YOUTUBE_API_KEY),
             geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
-            siteUrl: process.env.SITE_URL || 'https://nollywood.top',
+            siteUrl: (process.env.SITE_URL || 'https://nollywood.top').trim(),
           },
         });
       }

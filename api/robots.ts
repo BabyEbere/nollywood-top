@@ -1,5 +1,5 @@
 export default function handler(_req: any, res: any) {
-  const siteUrl = (process.env.SITE_URL || 'https://nollywood.top').replace(/\/+$/, '');
+  const siteUrl = (process.env.SITE_URL || 'https://nollywood.top').trim().replace(/\/+$/, '');
   const body = [
     'User-agent: *',
     'Allow: /',
